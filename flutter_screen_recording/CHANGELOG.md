@@ -1,3 +1,10 @@
+## Pendiente de publicación
+
+- Añade soporte para Swift Package Manager en iOS mediante FlutterFramework y conserva CocoaPods con las mismas fuentes Swift.
+- Registra FlutterScreenRecordingPlugin directamente desde Swift y elimina el puente Objective-C.
+- Alinea el mínimo de iOS en 13.0 y el de Dart en 3.11; mantiene el requisito de Flutter 3.44 o posterior.
+- Actualiza la configuración iOS del ejemplo y documenta la validación con ambos gestores de dependencias.
+
 ## 2.0.26
 
 - Sustituye JCenter por Maven Central y alinea Android con AGP 9.1.1, Kotlin 2.4.21 y Gradle 9.3.1.
