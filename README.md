@@ -72,9 +72,11 @@ The web implementation uses `getDisplayMedia` and `MediaRecorder`.
 
 - Best experience is on modern desktop browsers
 - Browser support depends on screen-capture and codec support
-- MP4 is preferred when the browser reports `video/mp4` recording support; WebM is used as a fallback
+- MP4 is preferred only when the browser reports explicit H.264 (AVC) recording support, with AAC audio when recording the microphone; generic `video/mp4` support alone is insufficient
+- WebM is used as a fallback when those MP4 codecs are unavailable. WebM needs conversion to H.264/AAC MP4 before importing into editors such as iMovie; renaming the extension does not convert it
 - The downloaded file receives the extension that matches the format actually recorded (`.mp4` or `.webm`)
 - The web implementation downloads the recorded file in the browser when recording stops
+- All recorded fragments are collected, including the final fragment on stop. Editing compatibility still depends on the browser output and the editor; verify a sample in your target editor
 
 ## Notes
 
