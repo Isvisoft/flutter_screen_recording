@@ -3,7 +3,7 @@ import UIKit
 import ReplayKit
 import AVFoundation
 
-public class SwiftFlutterScreenRecordingPlugin: NSObject, FlutterPlugin {
+public class FlutterScreenRecordingPlugin: NSObject, FlutterPlugin {
     
     let recorder = RPScreenRecorder.shared()
     var videoWriter: AVAssetWriter?
@@ -16,7 +16,7 @@ public class SwiftFlutterScreenRecordingPlugin: NSObject, FlutterPlugin {
     
     public static func register(with registrar: FlutterPluginRegistrar) {
         let channel = FlutterMethodChannel(name: "flutter_screen_recording", binaryMessenger: registrar.messenger())
-        let instance = SwiftFlutterScreenRecordingPlugin()
+        let instance = FlutterScreenRecordingPlugin()
         registrar.addMethodCallDelegate(instance, channel: channel)
     }
 

@@ -5,7 +5,7 @@ Flutter plugin to record the screen on Android, iOS, and web.
 Current platform support in this repository:
 
 - Android: `minSdkVersion 23`
-- iOS: `iOS 11.0+`
+- iOS: `iOS 13.0+`
 - Web: supported through the federated web implementation
 
 ## Getting Started
@@ -55,7 +55,30 @@ The example app requests permissions with `permission_handler` before starting r
 
 ## iOS
 
-The iOS implementation uses `ReplayKit` and requires `iOS 11.0+`.
+The iOS implementation uses `ReplayKit` and requires `iOS 13.0+`.
+
+The plugin supports both Swift Package Manager and CocoaPods using the same Swift sources.
+It requires Flutter 3.44 or later and Dart 3.11 or later. Swift Package Manager is
+Flutter's default dependency manager starting with Flutter 3.44; no manual package
+configuration is required in your app. Flutter supplies the local `FlutterFramework`
+dependency when it integrates the plugin.
+
+Set your app's iOS deployment target to at least 13.0. If you use CocoaPods, also
+set `platform :ios, '13.0'` in your app's `ios/Podfile`.
+
+To validate either integration on macOS, run the example with Swift Package Manager
+enabled and then with it disabled:
+
+```sh
+flutter config --enable-swift-package-manager
+cd example
+flutter build ios --no-codesign
+flutter config --no-enable-swift-package-manager
+flutter build ios --no-codesign
+flutter config --enable-swift-package-manager
+```
+
+Recording and microphone capture should also be checked on a physical iOS device.
 
 Add the usage description for microphone access if you record audio:
 
