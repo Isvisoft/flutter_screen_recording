@@ -2,9 +2,9 @@ library flutter_screen_recording_web;
 
 import 'dart:async';
 import 'dart:html';
-import 'dart:js';
 
 import 'interop/get_display_media.dart';
+import 'src/recording_format.dart';
 
 import 'package:flutter_screen_recording_platform_interface/flutter_screen_recording_platform_interface.dart';
 import 'package:flutter_web_plugins/flutter_web_plugins.dart';
@@ -13,8 +13,10 @@ class WebFlutterScreenRecording extends FlutterScreenRecordingPlatform {
   MediaStream? stream;
   String? name;
   MediaRecorder? mediaRecorder;
-  Blob? recordedChunks;
+  final List<Blob> recordedChunks = [];
   String? mimeType;
+  Completer<String>? _recordingComplete;
+  bool _isStarting = false;
 
   static registerWith(Registrar registrar) {
     FlutterScreenRecordingPlatform.instance = WebFlutterScreenRecording();
@@ -26,7 +28,7 @@ class WebFlutterScreenRecording extends FlutterScreenRecordingPlatform {
     String notificationTitle = "",
     String notificationMessage = "",
   }) async {
-    return _record(name, true, false);
+    return _record(name, false);
   }
 
   @override
@@ -35,12 +37,17 @@ class WebFlutterScreenRecording extends FlutterScreenRecordingPlatform {
     String notificationTitle = "",
     String notificationMessage = "",
   }) async {
-    return _record(name, true, true);
+    return _record(name, true);
   }
 
-  Future<bool> _record(String name, bool recordVideo, bool recordAudio) async {
+  Future<bool> _record(String name, bool recordAudio) async {
+    if (_isStarting || stream != null) return false;
+    _isStarting = true;
+    MediaStream? audioStream;
     try {
-      var audioStream;
+      recordedChunks.clear();
+      mimeType = null;
+      _recordingComplete = null;
 
       final captureOptions = [
         {
@@ -79,47 +86,47 @@ class WebFlutterScreenRecording extends FlutterScreenRecordingPlatform {
       }
 
       this.name = name;
-      mimeType = _getSupportedMimeType();
+      final selectedMimeType = selectRecordingMimeType(
+        hasAudio: stream!.getAudioTracks().isNotEmpty,
+        isTypeSupported: MediaRecorder.isTypeSupported,
+      );
 
-      this.mediaRecorder = new MediaRecorder(stream!, {'mimeType': mimeType});
+      final recorder = MediaRecorder(stream!, {'mimeType': selectedMimeType});
+      mediaRecorder = recorder;
+      mimeType = recorder.mimeType ?? selectedMimeType;
+      _recordingComplete = Completer<String>();
 
-      this.mediaRecorder!.addEventListener('dataavailable', (Event event) {
-        print("datavailable ${event.runtimeType}");
-        recordedChunks = JsObject.fromBrowserObject(event)['data'];
-        print("blob size: ${recordedChunks?.size ?? 'empty'}");
+      recorder.addEventListener('dataavailable', (Event event) {
+        final chunk = (event as BlobEvent).data;
+        if (chunk != null && chunk.size > 0) recordedChunks.add(chunk);
       });
+      // The stop event follows the final dataavailable event, including when
+      // the browser ends capture without a call to stopRecordScreen.
+      recorder.addEventListener('stop', (_) => _finishRecording());
 
       this.stream!.getVideoTracks()[0].addEventListener('ended', (Event event) {
-        //If user stop sharing screen, stop record
-        stopRecordScreen;
+        if (recorder.state != 'inactive') recorder.stop();
       });
 
-      this.mediaRecorder!.start();
+      recorder.start();
 
       return true;
     } catch (e) {
+      audioStream?.getTracks().forEach((track) => track.stop());
+      _releaseStream();
+      recordedChunks.clear();
+      _recordingComplete = null;
       print("--->$e");
       return false;
+    } finally {
+      _isStarting = false;
     }
   }
 
-  String _getSupportedMimeType() {
-    const preferredMimeTypes = [
-      'video/mp4',
-      'video/webm;codecs=vp9',
-      'video/webm;codecs=vp8',
-      'video/webm;codecs=h264',
-      'video/webm',
-    ];
-
-    for (final type in preferredMimeTypes) {
-      if (MediaRecorder.isTypeSupported(type)) {
-        print(type);
-        return type;
-      }
-    }
-
-    return 'video/webm';
+  void _releaseStream() {
+    stream?.getTracks().forEach((track) => track.stop());
+    stream = null;
+    mediaRecorder = null;
   }
 
   String _getDownloadName() {
@@ -136,24 +143,43 @@ class WebFlutterScreenRecording extends FlutterScreenRecordingPlatform {
 
   @override
   Future<String> get stopRecordScreen {
-    final c = new Completer<String>();
-    this.mediaRecorder!.addEventListener("stop", (event) {
-      mediaRecorder = null;
-      this.stream!.getTracks().forEach((element) => element.stop());
-      this.stream = null;
-      final a = document.createElement("a") as AnchorElement;
-      final url = Url.createObjectUrl(new Blob(List<dynamic>.from([recordedChunks]), mimeType));
+    final complete = _recordingComplete;
+    if (complete == null) {
+      return Future.error(StateError('No recording has been started'));
+    }
+    final recorder = mediaRecorder;
+    if (recorder != null && recorder.state != 'inactive') recorder.stop();
+    return complete.future;
+  }
+
+  void _finishRecording() {
+    final complete = _recordingComplete!;
+    if (complete.isCompleted) return;
+    _releaseStream();
+    try {
+      if (recordedChunks.isEmpty) {
+        throw StateError('The browser returned no recording data');
+      }
+      final blob = Blob(recordedChunks, mimeType);
+      final a = AnchorElement();
+      final url = Url.createObjectUrl(blob);
       final downloadName = _getDownloadName();
       document.body!.append(a);
       a.style.display = "none";
       a.href = url;
       a.download = downloadName;
-      a.click();
-      Url.revokeObjectUrl(url);
-
-      c.complete(downloadName);
-    });
-    mediaRecorder!.stop();
-    return c.future;
+      try {
+        a.click();
+      } finally {
+        a.remove();
+        // Allow the browser to start consuming the download before revoking.
+        Timer(const Duration(seconds: 1), () => Url.revokeObjectUrl(url));
+      }
+      complete.complete(downloadName);
+    } catch (error, stack) {
+      complete.completeError(error, stack);
+    } finally {
+      recordedChunks.clear();
+    }
   }
 }
